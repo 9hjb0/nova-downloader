@@ -3,6 +3,10 @@ package com.nova.downloader
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.app.DownloadManager
+import android.net.Uri
+import android.os.Environment
+import android.webkit.URLUtil
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -131,7 +135,7 @@ private fun NovaApp(initialSharedText: String = "") {
                         Column(Modifier.padding(18.dp)) {
                             Text("ملاحظة", color = Cyan, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
-                            Text("تم تجهيز استقبال الرابط من المشاركة وواجهة اختيار الصيغة. محرك استخراج الوسائط والتنزيل والتحويل غير مدمج بعد؛ لذلك لن يبدأ تنزيل فعلي في هذه النسخة.", color = Color.LightGray, lineHeight = 21.sp)
+                            Text("يدعم هذا الإصدار تنزيل ملفات الفيديو والصوت ذات الروابط المباشرة. روابط صفحات المنصات تحتاج مستخرجاً خاصاً بكل منصة، ولا يتم تجاوز تسجيل الدخول أو DRM أو قيود الوصول.", color = Color.LightGray, lineHeight = 21.sp)
                         }
                     }
                 } else {
@@ -171,8 +175,35 @@ private fun NovaApp(initialSharedText: String = "") {
                 confirmButton = {
                     TextButton(onClick = {
                         showFormatDialog = false
-                        status = "اختيارك: $selectedFormat • $selectedQuality. محرك التنزيل غير مدمج بعد."
-                    }) { Text("متابعة", color = Cyan) }
+                        try {
+                            val parsed = Uri.parse(url.trim())
+                            val path = parsed.lastPathSegment.orEmpty().lowercase()
+                            val isVideo = path.endsWith(".mp4") || path.endsWith(".m4v") || path.endsWith(".webm") || path.endsWith(".mov")
+                            val isAudio = path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac") || path.endsWith(".ogg") || path.endsWith(".wav")
+                            val formatAllowed = when (selectedFormat) {
+                                "MP4 • فيديو" -> isVideo
+                                "MP3 • صوت" -> isAudio
+                                else -> isVideo || isAudio
+                            }
+                            if (!formatAllowed) {
+                                status = "الرابط ليس ملفاً مباشراً بصيغة $selectedFormat. تغيير الامتداد لا يحوّل الملف."
+                            } else {
+                                val fileName = URLUtil.guessFileName(url.trim(), null, null)
+                                val request = DownloadManager.Request(parsed)
+                                    .setTitle(fileName)
+                                    .setDescription("NOVA Downloader")
+                                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                    .setAllowedOverMetered(true)
+                                    .setAllowedOverRoaming(false)
+                                    .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
+                                val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                manager.enqueue(request)
+                                status = "بدأ تنزيل الملف المباشر. ستجد إشعاراً عند اكتماله."
+                            }
+                        } catch (e: Exception) {
+                            status = "تعذر بدء التنزيل. تحقق من الرابط واتصال الإنترنت."
+                        }
+                    }) { Text("تنزيل", color = Cyan) }
                 },
                 dismissButton = { TextButton(onClick = { showFormatDialog = false }) { Text("إلغاء", color = Color.LightGray) } }
             )
