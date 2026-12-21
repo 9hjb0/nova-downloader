@@ -1,6 +1,11 @@
 package com.nova.downloader
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -29,14 +34,42 @@ private val Cyan = Color(0xFF22D3EE)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { NovaApp() }
+        setContent { NovaApp(initialSharedText = sharedTextFrom(intent)) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        setContent { NovaApp(initialSharedText = sharedTextFrom(intent)) }
+    }
+
+    private fun sharedTextFrom(intent: Intent?): String {
+        if (intent?.action != Intent.ACTION_SEND) return ""
+        return intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
     }
 }
 
 @Composable
-private fun NovaApp() {
-    var url by remember { mutableStateOf("") }
+private fun NovaApp(initialSharedText: String = "") {
+    var url by remember { mutableStateOf(initialSharedText.trim()) }
     var tab by remember { mutableStateOf(0) }
+    var showFormatDialog by remember { mutableStateOf(false) }
+    var selectedFormat by remember { mutableStateOf("MP4 • فيديو") }
+    var selectedQuality by remember { mutableStateOf("أفضل جودة متاحة") }
+    var status by remember { mutableStateOf("") }
+
+    fun isWebLink(value: String): Boolean =
+        value.startsWith("https://", true) || value.startsWith("http://", true)
+
+    fun openFormatPicker() {
+        if (!isWebLink(url.trim())) {
+            status = "انسخ رابطاً يبدأ بـ https:// أو http:// أولاً."
+        } else {
+            status = ""
+            showFormatDialog = true
+        }
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(
         background = Ink, surface = Panel, primary = Violet, secondary = Cyan
     )) {
@@ -68,18 +101,30 @@ private fun NovaApp() {
                         placeholder = { Text("ألصق رابط الفيديو هنا") },
                         shape = RoundedCornerShape(16.dp), singleLine = true
                     )
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = androidx.compose.ui.platform.LocalContext.current
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) { Text("لصق الرابط من الحافظة") }
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = { openFormatPicker() }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                         Icon(Icons.Default.Download, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("تحليل الرابط", fontWeight = FontWeight.Bold)
+                        Text("تحليل الرابط واختيار الصيغة", fontWeight = FontWeight.Bold)
+                    }
+                    if (status.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(status, color = Color(0xFFFFB4AB), fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(22.dp))
                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.padding(18.dp)) {
                             Text("ملاحظة", color = Cyan, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
-                            Text("هذه نسخة واجهة أولية. دعم كل منصة يحتاج تكاملًا منفصلًا، ولن يتم تجاوز DRM أو قيود الوصول أو حقوق النشر.", color = Color.LightGray, lineHeight = 21.sp)
+                            Text("تم تجهيز استقبال الرابط من المشاركة وواجهة اختيار الصيغة. محرك استخراج الوسائط والتنزيل والتحويل غير مدمج بعد؛ لذلك لن يبدأ تنزيل فعلي في هذه النسخة.", color = Color.LightGray, lineHeight = 21.sp)
                         }
                     }
                 } else {
@@ -88,8 +133,42 @@ private fun NovaApp() {
                     Text("سيتم تجهيز هذا القسم ضمن مراحل التطوير التالية.", color = Color.LightGray)
                 }
                 Spacer(Modifier.weight(1f))
-                Text("NOVA Downloader • v0.1.0", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                Text("NOVA Downloader • v0.2.0", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
+        }
+        if (showFormatDialog) {
+            AlertDialog(
+                onDismissRequest = { showFormatDialog = false },
+                containerColor = Panel,
+                title = { Text("اختر نوع التحميل", color = Color.White) },
+                text = {
+                    Column {
+                        Text("الرابط: $url", color = Color.LightGray, fontSize = 12.sp)
+                        Spacer(Modifier.height(12.dp))
+                        listOf("MP4 • فيديو", "MP3 • صوت", "الصيغة الأصلية").forEach { format ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = selectedFormat == format, onClick = { selectedFormat = format })
+                                Text(format, color = Color.White)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("الجودة", color = Cyan, fontWeight = FontWeight.Bold)
+                        listOf("أفضل جودة متاحة", "1080p", "720p", "480p").forEach { quality ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = selectedQuality == quality, onClick = { selectedQuality = quality })
+                                Text(quality, color = Color.White)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showFormatDialog = false
+                        status = "اختيارك: $selectedFormat • $selectedQuality. محرك التنزيل غير مدمج بعد."
+                    }) { Text("متابعة", color = Cyan) }
+                },
+                dismissButton = { TextButton(onClick = { showFormatDialog = false }) { Text("إلغاء", color = Color.LightGray) } }
+            )
         }
     }
 }
