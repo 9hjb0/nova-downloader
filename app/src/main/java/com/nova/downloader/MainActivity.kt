@@ -1,6 +1,5 @@
 package com.nova.downloader
 
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -51,6 +50,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun NovaApp(initialSharedText: String = "") {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var url by remember { mutableStateOf(initialSharedText.trim()) }
     var tab by remember { mutableStateOf(0) }
     var showFormatDialog by remember { mutableStateOf(false) }
@@ -104,7 +104,14 @@ private fun NovaApp(initialSharedText: String = "") {
                     Spacer(Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = {
-                            val clipboard = androidx.compose.ui.platform.LocalContext.current
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val copied = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
+                            if (copied.isNotBlank()) {
+                                url = copied
+                                status = if (copied.startsWith("https://", true) || copied.startsWith("http://", true)) "تم جلب الرابط من الحافظة." else "محتوى الحافظة ليس رابط ويب صالحاً."
+                            } else {
+                                status = "الحافظة فارغة."
+                            }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = RoundedCornerShape(16.dp)
